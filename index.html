@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FUTON ― 布団からの脱出 ―</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:"Hiragino Mincho ProN","Yu Mincho",YuMincho,"Times New Roman",serif; background:#070708; color:#d9d4c5; min-height:100vh; padding:28px 18px 56px; line-height:2; }
+  .wrap { max-width:600px; margin:0 auto; }
+  .kicker { text-align:center; font-size:10px; letter-spacing:.5em; color:#6d675a; }
+  h1 { text-align:center; font-size:34px; font-weight:600; letter-spacing:.3em; margin:8px 0 2px; color:#ece7d8; }
+  .subtitle { text-align:center; font-size:12px; letter-spacing:.24em; color:#8a8474; margin-bottom:26px; }
+  .clock { display:flex; justify-content:space-between; align-items:baseline; border-top:1px solid #2b2b2e; border-bottom:1px solid #2b2b2e; padding:8px 2px; margin-bottom:22px; font-size:13px; letter-spacing:.14em; }
+  .clock .limit { color:#8a8474; }
+  .clock .time { font-size:20px; color:#ece7d8; }
+  .clock .time.danger { color:#c8433a; }
+  .scene { font-size:15.5px; color:#c9c3b2; min-height:120px; white-space:pre-line; }
+  .scene .verdict { display:block; margin-top:14px; color:#ece7d8; font-size:16.5px; }
+  .scene .whisper { color:#8a8474; font-style:italic; }
+  .actions { margin-top:26px; display:grid; gap:0; border-top:1px solid #2b2b2e; }
+  .act { display:flex; justify-content:space-between; align-items:center; width:100%; background:none; border:none; border-bottom:1px solid #2b2b2e; color:#d9d4c5; font-family:inherit; font-size:15px; letter-spacing:.12em; padding:14px 4px; cursor:pointer; text-align:left; }
+  .act:hover { color:#fff; background:#101012; }
+  .act .done { font-size:11px; color:#5d594f; letter-spacing:.1em; }
+  .act:disabled { color:#5d594f; cursor:default; background:none; }
+  .start-btn { display:block; margin:30px auto 0; background:none; border:1px solid #d9d4c5; color:#ece7d8; font-family:inherit; font-size:15px; letter-spacing:.3em; padding:13px 42px 13px calc(42px + .3em); cursor:pointer; }
+  .start-btn:hover { background:#ece7d8; color:#070708; }
+  .ending { text-align:left; }
+  .ending .end-title { text-align:center; font-size:22px; letter-spacing:.34em; color:#ece7d8; margin:6px 0 18px; }
+  .ending .end-title.bad { color:#c8433a; }
+  .record { margin-top:22px; border-top:1px solid #2b2b2e; padding-top:12px; font-size:12.5px; color:#8a8474; letter-spacing:.12em; line-height:1.9; }
+  .hidden { display:none !important; }
+  .fade { animation:fadein 1.1s ease both; }
+  @keyframes fadein { from { opacity:0; } to { opacity:1; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kicker">ESCAPE RECORD</div>
+  <h1>FUTON</h1>
+  <div class="subtitle">― 布団からの脱出 ―</div>
+
+  <!-- 序章 -->
+  <div id="intro">
+    <div class="scene fade">午前6時58分。
+私は、まだ布団の中にいる。
+
+今日も一日が始まろうとしている。だが、この温もりから出るための「理由」が、まだ見つかっていない。
+
+理由を探せ。ただし、時間は有限だ。
+7時を過ぎれば、すべてが手遅れになる。</div>
+    <button class="start-btn" id="startBtn">目覚める</button>
+  </div>
+
+  <!-- 本編 -->
+  <div id="main" class="hidden">
+    <div class="clock">
+      <span class="limit">刻限 ― 午前7時</span>
+      <span class="time" id="clockTime">残り 2:00</span>
+    </div>
+    <div class="scene fade" id="sceneText"></div>
+    <div class="actions" id="actionList"></div>
+  </div>
+
+  <!-- 結末 -->
+  <div id="ending" class="hidden">
+    <div class="ending">
+      <div class="end-title" id="endTitle">脱出</div>
+      <div class="scene" id="endText"></div>
+      <div class="record" id="endRecord"></div>
+      <button class="start-btn" id="retryBtn">もう一度眠る</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const LIMIT = 120; // 秒
+
+/* ---------- 場面データ ----------
+   serious な文体で、くだらない理由を書く。それがこのゲームの核。
+   trap は何度でも選べて、そのたび時間を余分に奪う罠。
+   final は explored が unlockAt 以上で出現する、本当の理由。 */
+const SPOTS = [
+  { id:"alarm", name:"目覚まし時計に手を伸ばす",
+    text:"けたたましい音が、静寂を切り裂いた。\n起きなければならない。その事実は、疑いようがない。\nだが私の指は、私の意志とは無関係に、スヌーズの上へ落ちた。\n戦いは、始まる前に終わっていた。",
+    verdict:"理由、却下。音は止められても、身体は止められない。" },
+  { id:"phone", name:"スマホを確認する",
+    text:"画面には、会議の予定が静かに光っていた。\n開始は9時。\n――まだ、2時間もある。\nその事実は希望ではなく、深い眠りへの招待だった。",
+    verdict:"理由、却下。余裕は、人を布団に沈める。" },
+  { id:"window", name:"窓の光を見る",
+    text:"カーテンの隙間から、朝の光が差し込んでいる。\n世界はすでに始まっている。人々は動き、街は目覚めた。\nだが、布団の中の世界もまた、ひとつの完結した宇宙なのだ。",
+    verdict:"理由、却下。外の世界の美しさは、出る理由にならない。" },
+  { id:"floor", name:"床に足を下ろそうとする",
+    text:"足の裏が、記憶している。\n冬の朝の、あの床の冷たさを。\nあれは床ではない。氷の平原だ。一歩踏み出せば、足裏から魂ごと凍りつく。\n渡れるはずが、なかった。",
+    verdict:"理由、却下。床が、冷たい。" },
+  { id:"bread", name:"朝食のことを考える",
+    text:"台所には、昨日の残りのパンがひとつ、静かに置かれている。\nあれのために、この温もりを手放すのか。\n否。\nパンは待てても、布団の温もりは二度と戻らない。",
+    verdict:"理由、却下。パンひとつでは、人は出られない。" },
+  { id:"door", name:"ドアの向こうを想像する",
+    text:"ドアの向こうでは、今日という一日が待っている。\nだが冷静に考えてみれば、今日は昨日と、だいたい同じである。\n同じ一日が、なぜ私を布団から引き剥がせようか。",
+    verdict:"理由、却下。今日は、昨日とだいたい同じだった。" },
+  { id:"warmth", name:"布団の温もりに身を委ねる", trap:true,
+    texts:[
+      "「あと5分」。\nその言葉の、なんと甘美なことか。\n私は少しだけ、眠りの淵に身を沈めた。",
+      "「あと5分」。\n二度目の5分は、一度目より深く、温かい。\n時間の感覚が、静かに溶けていく。",
+      "「あと5分」。\nもはや何度目かも分からない。\n布団は囁く。――焦ることは、ない、と。",
+    ],
+    verdict:"時間だけが、静かに過ぎていった。" },
+  { id:"toilet", name:"身体の訴えに耳を澄ます", final:true, unlockAt:3,
+    text:"だが、その時だった。\n身体の奥底から、静かで、しかし抗いがたい訴えが届いた。\n\nトイレに、行きたい。\n\n理由は、それで十分だった。\nいや、それ以外に理由など、最初から要らなかったのだ。\n私は立ち上がった。午前7時を、目前にして。",
+    verdict:"" },
+];
+
+let game = null;
+
+function startGame(){
+  game = { left: LIMIT, explored: 0, done: new Set(), trapCount: 0, timer: null, over: false };
+  $("intro").classList.add("hidden");
+  $("ending").classList.add("hidden");
+  $("main").classList.remove("hidden");
+  setScene("布団の中は、暗く、温かい。\n出る理由を探さなければならない。\n視線の先にあるものを、ひとつずつ確かめていく。", "");
+  renderActions();
+  updateClock();
+  game.timer = setInterval(tick, 1000);
+}
+function tick(){
+  if (!game || game.over) return;
+  game.left--;
+  updateClock();
+  if (game.left <= 0) endGame(false);
+}
+function updateClock(){
+  const m = Math.floor(game.left / 60), s = game.left % 60;
+  const el = $("clockTime");
+  el.textContent = "残り " + m + ":" + String(s).padStart(2, "0");
+  el.classList.toggle("danger", game.left <= 30);
+}
+function setScene(text, verdict){
+  const el = $("sceneText");
+  el.innerHTML = "";
+  el.classList.remove("fade"); void el.offsetWidth; el.classList.add("fade");
+  el.appendChild(document.createTextNode(text));
+  if (verdict) {
+    const v = document.createElement("span");
+    v.className = "verdict";
+    v.textContent = verdict;
+    el.appendChild(v);
+  }
+}
+function visibleSpots(){
+  return SPOTS.filter(sp => {
+    if (sp.final) return game.explored >= sp.unlockAt;
+    return true;
+  });
+}
+function renderActions(){
+  const list = $("actionList");
+  list.innerHTML = "";
+  visibleSpots().forEach(sp => {
+    const btn = document.createElement("button");
+    btn.className = "act";
+    const label = document.createElement("span");
+    label.textContent = sp.name;
+    btn.appendChild(label);
+    if (!sp.trap && game.done.has(sp.id)) {
+      btn.disabled = true;
+      const d = document.createElement("span");
+      d.className = "done"; d.textContent = "理由にならず";
+      btn.appendChild(d);
+    }
+    btn.addEventListener("click", () => choose(sp));
+    list.appendChild(btn);
+  });
+}
+function choose(sp){
+  if (!game || game.over) return;
+  if (sp.final) { endGame(true); return; }
+  if (sp.trap) {
+    game.trapCount++;
+    game.left = Math.max(0, game.left - 10);
+    updateClock();
+    const t = sp.texts[Math.min(sp.texts.length - 1, game.trapCount - 1)];
+    setScene(t, sp.verdict);
+    if (game.left <= 0) { endGame(false); return; }
+    renderActions();
+    return;
+  }
+  if (game.done.has(sp.id)) return;
+  game.done.add(sp.id);
+  game.explored++;
+  setScene(sp.text, sp.verdict);
+  renderActions();
+}
+function endGame(success){
+  if (!game || game.over) return;
+  game.over = true;
+  clearInterval(game.timer);
+  $("main").classList.add("hidden");
+  $("ending").classList.remove("hidden");
+  const used = LIMIT - game.left;
+  if (success) {
+    $("endTitle").textContent = "脱　出";
+    $("endTitle").classList.remove("bad");
+    $("endText").textContent = SPOTS.find(s => s.final).text + "\n\n人は、大義では起きられない。\n起きられるのは、いつも、くだらない理由によってである。";
+    $("endRecord").innerHTML = "脱出記録 ― 所要 " + used + " 秒 ／ 退けられた理由 " + game.explored + " 件 ／ 布団に委ねた回数 " + game.trapCount + " 回";
+  } else {
+    $("endTitle").textContent = "同　化";
+    $("endTitle").classList.add("bad");
+    $("endText").textContent = "午前7時。\n刻限は、静かに過ぎた。\n\n彼は布団と一体になった。\nその姿は安らかで、穏やかで、誰にも邪魔することはできなかった。\n\n理由は、最後まで見つからなかった。\n――いや、理由など、最初から床の冷たさ程度のものしか、なかったのかもしれない。";
+    $("endRecord").innerHTML = "記録 ― 退けられた理由 " + game.explored + " 件 ／ 布団に委ねた回数 " + game.trapCount + " 回 ／ 結末：同化";
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+$("startBtn").addEventListener("click", startGame);
+$("retryBtn").addEventListener("click", () => {
+  $("ending").classList.add("hidden");
+  $("intro").classList.remove("hidden");
+});
+</script>
+</body>
+</html>
